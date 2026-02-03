@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SpotMapper - Single File Edition</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary: #2563eb;
+            --secondary: #64748b;
+            --success: #10b981;
+            --danger: #ef4444;
+            --bg-color: #f8fafc;
+            --sidebar-width: 320px;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* --- SIDEBAR --- */
+        .sidebar {
+            width: var(--sidebar-width);
+            background: white;
+            border-right: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 4px 0 6px -1px rgba(0, 0, 0, 0.1);
+            z-index: 1000;
+        }
+
+        .header {
+            padding: 1.5rem;
+            background: var(--primary);
+            color: white;
+        }
+        .header h1 { margin: 0; font-size: 1.25rem; }
+        .header p { margin: 5px 0 0; font-size: 0.85rem; opacity: 0.9; }
+
+        .content {
+            padding: 1.5rem;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .section-title {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--secondary);
+            margin-bottom: 1rem;
+            font-weight: 700;
+        }
+
+        /* --- FILTRES --- */
+        .filters {
+            margin-bottom: 2rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        
+        .filter-btn {
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .filter-btn:hover { background: #e2e8f0; }
+        .filter-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+
+        /* --- FORMULAIRE --- */
+        .form-group { margin-bottom: 1rem; }
+        label { display: block; margin-bottom: 0.4rem; font-size: 0.9rem; font-weight: 600; }
+        
+        input, select, textarea {
+            width: 100%;
+            padding: 0.6rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-family: inherit;
+        }
+        
+        .coords-row { display: flex; gap: 10px; }
+        
+        .btn-submit {
+            width: 100%;
+            background: var(--success);
+            color: white;
+            border: none;
+            padding: 0.8rem;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-submit:hover { background: #059669; }
+
+        .btn-reset {
+            margin-top: 1rem;
+            background: transparent;
+            color: var(--danger);
+            border: 1px dashed var(--danger);
+            width: 100%;
+            padding: 0.5rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+
+        /* --- CARTE --- */
+        #map {
+            flex: 1;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* --- RESPONSIVE MOBILE --- */
+        @media (max-width: 768px) {
+            body { flex-direction: column-reverse; }
+            .sidebar { width: 100%; height: 50vh; }
+            #map { height: 50vh; }
+        }
+    </style>
+</head>
+<body>
+
+    <aside class="sidebar">
+        <div class="header">
+            <h1>📍 SpotMapper</h1>
+            <p>Ta carte personnelle et locale.</p>
+        </div>
+        
+        <div class="content">
+            <div class="section-title">Filtrer par catégorie</div>
+            <div class="filters" id="filter-container">
+                <button class="filter-btn active" data-cat="all">Tout</button>
+                <button class="filter-btn" data-cat="nature">🌳 Nature</button>
+                <button class="filter-btn" data-cat="urbain">🏙️ Urbain</button>
+                <button class="filter-btn" data-cat="food">🍔 Food</button>
+            </div>
+
+            <hr style="border: 0; border-top: 1px solid #eee; margin: 1.5rem 0;">
+
+            <div class="section-title">Ajouter un nouveau spot</div>
+            <form id="spot-form">
+                <div class="form-group">
+                    <label>Nom du lieu</label>
+                    <input type="text" id="name" placeholder="Ex: Cascade secrète" required>
+                </div>
+                
+                <div class="form-group">
+                    <label>Catégorie</label>
+                    <select id="category">
+                        <option value="nature">🌳 Nature</option>
+                        <option value="urbain">🏙️ Urbain</option>
+                        <option value="food">🍔 Food</option>
+                        <option value="secret">🕵️ Secret Spot</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea id="desc" rows="3" placeholder="Pourquoi ce lieu est top ?"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>Coordonnées (Clique sur la carte !)</label>
+                    <div class="coords-row">
+                        <input type="number" id="lat" step="any" placeholder="Lat" required readonly>
+                        <input type="number" id="lng" step="any" placeholder="Lng" required readonly>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-submit">Enregistrer le spot</button>
+            </form>
+
+            <button onclick="resetData()" class="btn-reset">🗑️ Supprimer toutes les données</button>
+        </div>
+    </aside>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <script>
+        // --- CONFIGURATION ---
+        const DEFAULT_CENTER = [48.8566, 2.3522]; // Paris
+        const STORAGE_KEY = 'spotmapper_data_v1';
+
+        // --- DONNÉES PAR DÉFAUT (SI VIDE) ---
+        const initialData = [
+            { id: 1, name: "Tour Eiffel", category: "urbain", desc: "Le grand classique.", lat: 48.8584, lng: 2.2945 },
+            { id: 2, name: "Bois de Vincennes", category: "nature", desc: "Immense parc pour respirer.", lat: 48.8283, lng: 2.4330 }
+        ];
+
+        // --- ÉTAT DE L'APPLICATION ---
+        let spots = JSON.parse(localStorage.getItem(STORAGE_KEY)) || initialData;
+        let currentFilter = 'all';
+        let markersLayer; // Pour stocker les marqueurs et pouvoir les supprimer
+
+        // --- INITIALISATION CARTE ---
+        const map = L.map('map').setView(DEFAULT_CENTER, 12);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        markersLayer = L.layerGroup().addTo(map);
+
+        // --- FONCTIONS ---
+
+        // 1. Sauvegarder dans le navigateur
+        function saveToStorage() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(spots));
+        }
+
+        // 2. Afficher les marqueurs
+        function renderMap() {
+            markersLayer.clearLayers();
+
+            spots.forEach(spot => {
+                if (currentFilter !== 'all' && spot.category !== currentFilter) return;
+
+                // Création du contenu de la popup
+                const popupContent = `
+                    <div style="min-width: 150px;">
+                        <h3 style="margin: 0 0 5px; color: #333;">${spot.name}</h3>
+                        <span style="background: #eee; padding: 2px 6px; border-radius: 4px; font-size: 10px; text-transform: uppercase;">${spot.category}</span>
+                        <p style="margin: 8px 0 0; color: #666; font-size: 13px;">${spot.desc}</p>
+                        <small style="color: #999;">${spot.lat.toFixed(4)}, ${spot.lng.toFixed(4)}</small>
+                    </div>
+                `;
+
+                L.marker([spot.lat, spot.lng])
+                    .bindPopup(popupContent)
+                    .addTo(markersLayer);
+            });
+        }
+
+        // 3. Gérer les clics sur la carte pour remplir le formulaire
+        map.on('click', (e) => {
+            const lat = e.latlng.lat.toFixed(6);
+            const lng = e.latlng.lng.toFixed(6);
+            
+            document.getElementById('lat').value = lat;
+            document.getElementById('lng').value = lng;
+
+            // Petit popup temporaire pour feedback
+            L.popup()
+                .setLatLng(e.latlng)
+                .setContent("📍 Coordonnées capturées !")
+                .openOn(map);
+        });
+
+        // 4. Ajouter un spot via formulaire
+        document.getElementById('spot-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+
+            const newSpot = {
+                id: Date.now(), // ID unique basé sur le temps
+                name: document.getElementById('name').value,
+                category: document.getElementById('category').value,
+                desc: document.getElementById('desc').value,
+                lat: parseFloat(document.getElementById('lat').value),
+                lng: parseFloat(document.getElementById('lng').value)
+            };
+
+            spots.push(newSpot);
+            saveToStorage();
+            renderMap();
+            
+            // Reset formulaire mais garder la catégorie
+            const savedCat = document.getElementById('category').value;
+            document.getElementById('spot-form').reset();
+            document.getElementById('category').value = savedCat;
+
+            alert("✅ Spot ajouté !");
+        });
+
+        // 5. Gestion des filtres
+        const filterBtns = document.querySelectorAll('.filter-btn');
+        filterBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                // Gestion visuelle des boutons
+                filterBtns.forEach(b => b.classList.remove('active'));
+                e.target.classList.add('active');
+
+                // Application du filtre
+                currentFilter = e.target.getAttribute('data-cat');
+                renderMap();
+            });
+        });
+
+        // 6. Reset complet (bouton poubelle)
+        function resetData() {
+            if(confirm("Attention : cela va effacer tous vos spots enregistrés. Continuer ?")) {
+                localStorage.removeItem(STORAGE_KEY);
+                location.reload();
+            }
+        }
+
+        // --- LANCEMENT ---
+        renderMap();
+        console.log("SpotMapper chargé avec " + spots.length + " spots.");
+
+    </script>
+</body>
+</html>
